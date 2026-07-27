@@ -59,6 +59,19 @@ func TestStart(t *testing.T) {
 			"MaxIdleConns": "5",
 			"MaxLifetime":  "3600",
 		},
+		"Oracle": {
+			"DBType":       "Oracle",
+			"RunMode":      "dev",
+			"HostDev":      "localhost",
+			"Port":         "1521",
+			"UsernameDev":  "system",
+			"PasswordDev":  "oracle",
+			"DatabaseName": "ORCLPDB1",
+			"TablePrefix":  "",
+			"MaxOpenConns": "10",
+			"MaxIdleConns": "5",
+			"MaxLifetime":  "3600",
+		},
 	}
 
 	// 初始化连接池

@@ -13,6 +13,7 @@ require (
 	github.com/gin-contrib/sessions v1.1.0
 	github.com/gin-gonic/gin v1.12.0
 	github.com/go-ego/gse v1.0.2
+	github.com/godoes/gorm-oracle v1.6.20
 	github.com/google/uuid v1.3.0
 	github.com/redis/go-redis/v9 v9.1.0
 	github.com/tencentyun/cos-go-sdk-v5 v0.7.41
@@ -22,7 +23,7 @@ require (
 	gorm.io/driver/postgres v1.6.0
 	gorm.io/driver/sqlite v1.6.0
 	gorm.io/driver/sqlserver v1.6.0
-	gorm.io/gorm v1.30.0
+	gorm.io/gorm v1.31.2
 )
 
 // 间接依赖
@@ -91,4 +92,9 @@ require (
 	golang.org/x/text v0.36.0 // indirect
 	golang.org/x/time v0.15.0 // indirect
 	google.golang.org/protobuf v1.36.10 // indirect
+)
+
+require (
+	github.com/emirpasic/gods v1.18.1 // indirect
+	github.com/sijms/go-ora/v2 v2.9.0 // indirect
 )

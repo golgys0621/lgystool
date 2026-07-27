@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	oracle "github.com/godoes/gorm-oracle"
 	"gorm.io/driver/mysql"
 	"gorm.io/driver/postgres"
 	"gorm.io/driver/sqlite"
@@ -110,6 +111,27 @@ func Start(dbConfigs map[string]map[string]string) {
 				log.Println("✘ SQLite连接库连接池 : " + k + " 初始化失败 ( " + err.Error() + " )")
 			} else {
 				log.Println("✔ SQLite连接库连接池 : " + k + " 初始化成功 ")
+			}
+		// Oracle (基于 go-ora，纯 Go 实现，无需安装 Oracle Instant Client)
+		case "Oracle":
+			var user, password, host, service string
+			if conf["RunMode"] == "dev" {
+				user, password, host = conf["UsernameDev"], conf["PasswordDev"], conf["HostDev"]
+			} else {
+				user, password, host = conf["Username"], conf["Password"], conf["Host"]
+			}
+			service = conf["DatabaseName"]
+			port, _ := strconv.Atoi(conf["Port"])
+			if port <= 0 {
+				port = 1521 // Oracle 默认端口
+			}
+			// 使用 go-ora 的 URL 格式：oracle://user:password@host:port/service
+			DSN = oracle.BuildUrl(host, port, service, user, password, nil)
+			GoToolDBMap[k], err = gorm.Open(oracle.Open(DSN), options)
+			if err != nil {
+				log.Println("✘ Oracle连接库连接池 : " + k + " 初始化失败 ( " + err.Error() + " )")
+			} else {
+				log.Println("✔ Oracle连接库连接池 : " + k + " 初始化成功 ")
 			}
 		}
 		// 获取基础数据库操作接口

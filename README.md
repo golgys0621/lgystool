@@ -12,6 +12,7 @@ LgyTool 是一个功能丰富的 Go 语言工具库，包含多个实用模块�
 - MSSQL (SQL Server 2008 R2+)
 - PostgreSQL
 - SQLite
+- Oracle（基于 go-ora，纯 Go 实现，无需安装 Oracle Instant Client）
 
 ## 主要功能模块
 
@@ -145,6 +146,7 @@ func handleConnection(conn net.Conn) {
 - gorm.io/driver/sqlserver
 - gorm.io/driver/postgres
 - gorm.io/driver/sqlite
+- github.com/godoes/gorm-oracle（Oracle，基于 go-ora 纯 Go 实现，无需 Oracle Instant Client）
 - github.com/gin-gonic/gin
 - github.com/redis/go-redis/v9
 
