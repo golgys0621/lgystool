@@ -62,6 +62,12 @@ LgyTool 是一个功能丰富的 Go 语言工具库，包含多个实用模块�
 go get github.com/golgys0621/lgystool
 ```
 
+## 更新
+
+```bash
+go get -u github.com/golgys0621/lgystool@latest
+```
+
 ## 快速开始
 
 ### 数据库连接池示例
