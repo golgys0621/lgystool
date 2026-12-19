@@ -3,6 +3,8 @@ package db
 import (
 	"fmt"
 	"log"
+	"net"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +20,19 @@ import (
 )
 
 var GoToolDBMap = make(map[string]*gorm.DB)
+
+// buildURLDSN 构造 URL 形式的 DSN，用户名/密码中的 @ # 等特殊字符由 url.UserPassword 转义，
+// 避免驱动按 URL 解析时把密码截断或把主机误判为空。
+func buildURLDSN(scheme, user, password, hostPort, path string, query url.Values) string {
+	u := &url.URL{
+		Scheme:   scheme,
+		User:     url.UserPassword(user, password),
+		Host:     hostPort,
+		Path:     path,
+		RawQuery: query.Encode(),
+	}
+	return u.String()
+}
 
 // 初始化数据库连接池
 func Start(dbConfigs map[string]map[string]string) {
@@ -48,6 +63,7 @@ func Start(dbConfigs map[string]map[string]string) {
 		}
 		// 创建连接池
 		var DSN string = ""
+		var gdb *gorm.DB
 		var err error
 		switch conf["DBType"] {
 		// MySQL
@@ -65,7 +81,7 @@ func Start(dbConfigs map[string]map[string]string) {
 					conf["DatabaseName"] + "?charset=" +
 					conf["Charset"] + "&parseTime=True&loc=Local"
 			}
-			GoToolDBMap[k], err = gorm.Open(mysql.Open(DSN), options)
+			gdb, err = gorm.Open(mysql.Open(DSN), options)
 			if err != nil {
 				log.Println("✘ MySQL连接库连接池 : " + k + " 初始化失败 ( " + err.Error() + " )")
 			} else {
@@ -73,18 +89,20 @@ func Start(dbConfigs map[string]map[string]string) {
 			}
 		// MSSQL
 		case "MSSQL":
+			var user, password, host string
 			if conf["RunMode"] == "dev" {
-				DSN = "sqlserver://" + conf["UsernameDev"] + ":" +
-					conf["PasswordDev"] + "@" +
-					conf["HostDev"] + ":" + conf["Port"] + "?database=" +
-					conf["DatabaseName"] + "&encrypt=disable&trustservercertificate=true"
+				user, password, host = conf["UsernameDev"], conf["PasswordDev"], conf["HostDev"]
 			} else {
-				DSN = "sqlserver://" + conf["Username"] + ":" +
-					conf["Password"] + "@" +
-					conf["Host"] + ":" + conf["Port"] + "?database=" +
-					conf["DatabaseName"] + "&encrypt=disable&trustservercertificate=true"
+				user, password, host = conf["Username"], conf["Password"], conf["Host"]
 			}
-			GoToolDBMap[k], err = gorm.Open(sqlserver.Open(DSN), options)
+			DSN = buildURLDSN("sqlserver", user, password,
+				net.JoinHostPort(host, conf["Port"]), "",
+				url.Values{
+					"database":               {conf["DatabaseName"]},
+					"encrypt":                {"disable"},
+					"trustservercertificate": {"true"},
+				})
+			gdb, err = gorm.Open(sqlserver.Open(DSN), options)
 			if err != nil {
 				log.Println("✘ MSSQL连接库连接池 : " + k + " 初始化失败 ( " + err.Error() + " )")
 			} else {
@@ -97,7 +115,7 @@ func Start(dbConfigs map[string]map[string]string) {
 			} else {
 				DSN = "host=" + conf["Host"] + " user=" + conf["Username"] + " password=" + conf["Password"] + " dbname=" + conf["DatabaseName"] + " port=" + conf["Port"] + " sslmode=disable"
 			}
-			GoToolDBMap[k], err = gorm.Open(postgres.Open(DSN), options)
+			gdb, err = gorm.Open(postgres.Open(DSN), options)
 			if err != nil {
 				log.Println("✘ PostgreSQL连接库连接池 : " + k + " 初始化失败 ( " + err.Error() + " )")
 			} else {
@@ -106,7 +124,7 @@ func Start(dbConfigs map[string]map[string]string) {
 		// SQLite
 		case "SQLite":
 			DSN = conf["DatabaseName"]
-			GoToolDBMap[k], err = gorm.Open(sqlite.Open(DSN), options)
+			gdb, err = gorm.Open(sqlite.Open(DSN), options)
 			if err != nil {
 				log.Println("✘ SQLite连接库连接池 : " + k + " 初始化失败 ( " + err.Error() + " )")
 			} else {
@@ -125,17 +143,33 @@ func Start(dbConfigs map[string]map[string]string) {
 			if port <= 0 {
 				port = 1521 // Oracle 默认端口
 			}
-			// 使用 go-ora 的 URL 格式：oracle://user:password@host:port/service
-			DSN = oracle.BuildUrl(host, port, service, user, password, nil)
-			GoToolDBMap[k], err = gorm.Open(oracle.Open(DSN), options)
+			// 使用 go-ora 的 URL 格式；密码中的 @ # 等字符需转义，否则同样会被 URL 解析截断
+			DSN = buildURLDSN("oracle", user, password,
+				net.JoinHostPort(host, strconv.Itoa(port)), "/"+service, nil)
+			gdb, err = gorm.Open(oracle.Open(DSN), options)
 			if err != nil {
 				log.Println("✘ Oracle连接库连接池 : " + k + " 初始化失败 ( " + err.Error() + " )")
 			} else {
 				log.Println("✔ Oracle连接库连接池 : " + k + " 初始化成功 ")
 			}
 		}
+		// 连接失败或未知数据库类型时，不保留不可用的连接池，避免后续 Init 拿到坏连接
+		if err != nil || gdb == nil {
+			if gdb != nil {
+				if sqlDB, dbErr := gdb.DB(); dbErr == nil && sqlDB != nil {
+					_ = sqlDB.Close()
+				}
+			}
+			delete(GoToolDBMap, k)
+			continue
+		}
+		GoToolDBMap[k] = gdb
 		// 获取基础数据库操作接口
-		sqlDB, _ := GoToolDBMap[k].DB()
+		sqlDB, dbErr := gdb.DB()
+		if dbErr != nil || sqlDB == nil {
+			delete(GoToolDBMap, k)
+			continue
+		}
 		//设置数据库连接池参数
 		// 最大连接数
 		MaxOpenConns, err := strconv.Atoi(conf["MaxOpenConns"])
